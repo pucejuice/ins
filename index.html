@@ -1495,6 +1495,199 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             border-radius: 12px;
         }
 
+        /* Two photo sources side by side. The camera button is removed when
+           getUserMedia is unavailable (file://, no permission, no camera),
+           leaving the picker at full width - so the app still works. */
+        .photo-btn-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .photo-btn-row > button {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* Set on <body> by setupCameraAvailability() when getUserMedia is
+           unusable. The remaining picker button then takes the full width. */
+        .no-live-camera .js-live-camera {
+            display: none;
+        }
+
+        /* ===== live camera ===== */
+        .camera-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 10002;
+            flex-direction: column;
+        }
+
+        .camera-overlay.active {
+            display: flex;
+        }
+
+        .camera-stage {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .camera-stage video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #000;
+        }
+
+        .cam-count {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.6);
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .cam-flip {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            background: rgba(0,0,0,0.6);
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .camera-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 18px 24px;
+            padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+            background: #000;
+        }
+
+        .cam-text-btn {
+            background: none;
+            border: none;
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            padding: 10px 4px;
+            cursor: pointer;
+            min-width: 68px;
+        }
+
+        .cam-text-btn:disabled {
+            opacity: 0.35;
+        }
+
+        .shutter-btn {
+            width: 72px;
+            height: 72px;
+            flex: none;
+            border-radius: 50%;
+            background: #fff;
+            border: 5px solid rgba(255,255,255,0.35);
+            background-clip: padding-box;
+            cursor: pointer;
+        }
+
+        .shutter-btn:active {
+            transform: scale(0.94);
+        }
+
+        .shutter-btn:disabled {
+            opacity: 0.4;
+        }
+
+        .camera-error {
+            color: #fff;
+            text-align: center;
+            padding: 24px;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        /* ===== PDF delivery chooser: download vs share ===== */
+        .choice-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            z-index: 10001;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .choice-overlay.active {
+            display: flex;
+        }
+
+        .choice-sheet {
+            background: #fff;
+            width: 100%;
+            max-width: 480px;
+            border-radius: 16px 16px 0 0;
+            padding: 20px;
+            padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .choice-sheet h4 {
+            margin: 0 0 4px;
+            color: #2d3748;
+            font-size: 17px;
+        }
+
+        .choice-sheet p {
+            margin: 0 0 16px;
+            color: #666;
+            font-size: 13px;
+            word-break: break-all;
+        }
+
+        .choice-btn {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 10px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform 0.2s;
+        }
+
+        .choice-btn:active { transform: scale(0.98); }
+        .choice-btn.primary { background: #28a745; color: #fff; }
+        .choice-btn.secondary { background: #4a5568; color: #fff; }
+        .choice-btn.plain { background: #e9ecef; color: #444; margin-bottom: 0; }
+        .choice-btn svg { width: 20px; height: 20px; }
+
         .loading-overlay {
             display: none;
             position: fixed;
@@ -1931,13 +2124,23 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 Take photos or pick existing ones, and document observations, defects, and compliance items.
             </p>
             <div class="add-section">
-                <button class="camera-button" onclick="captureNewPhoto()">
-                    <svg fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
-                        <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
-                    </svg>
-                    Add Inspection Item
-                </button>
+                <div class="photo-btn-row">
+                    <!-- Removed by setupCameraAvailability() when there is no
+                         usable camera, leaving the picker at full width. -->
+                    <button class="camera-button js-live-camera" onclick="captureNewPhotoLive()">
+                        <svg fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
+                            <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
+                        </svg>
+                        Take Photo
+                    </button>
+                    <button class="camera-button" onclick="captureNewPhoto()">
+                        <svg fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z"/>
+                        </svg>
+                        Choose Photos
+                    </button>
+                </div>
             </div>
 
             <!-- Queue shown when several photos are picked at once -->
@@ -2001,6 +2204,41 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
     <div class="modal" id="photoModal" onclick="closePhotoModal()">
         <img id="modalImage" src="" alt="Full size photo">
+    </div>
+
+    <!-- Live camera. The stream is only requested when the user taps a camera
+         button, so the app never prompts for permission on load. `playsinline`
+         and `muted` are both required or iOS Safari takes the video
+         fullscreen instead of previewing it inline. -->
+    <div class="camera-overlay" id="cameraOverlay">
+        <div class="camera-stage">
+            <video id="cameraVideo" playsinline autoplay muted></video>
+            <div class="cam-count" id="camCount" style="display: none;"></div>
+            <button class="cam-flip" id="camFlip" onclick="flipLiveCamera()" style="display: none;">Flip</button>
+        </div>
+        <div class="camera-bar">
+            <button class="cam-text-btn" onclick="closeLiveCamera(false)">Cancel</button>
+            <button class="shutter-btn" id="camShutter" onclick="captureLiveFrame()" aria-label="Take photo"></button>
+            <button class="cam-text-btn" id="camDone" onclick="closeLiveCamera(true)" disabled>Done</button>
+        </div>
+    </div>
+
+    <!-- Shown once the PDF exists, so it is only generated once no matter
+         which delivery the user picks. -->
+    <div class="choice-overlay" id="deliveryChoice">
+        <div class="choice-sheet">
+            <h4>Report ready</h4>
+            <p id="deliveryFileName"></p>
+            <button class="choice-btn primary" onclick="resolveDelivery('download')">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                Download
+            </button>
+            <button class="choice-btn secondary" id="deliveryShareBtn" onclick="resolveDelivery('share')">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+                Share
+            </button>
+            <button class="choice-btn plain" onclick="resolveDelivery('cancel')">Cancel</button>
+        </div>
     </div>
 
     <div class="loading-overlay" id="loadingOverlay">
@@ -2371,6 +2609,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             updateStats();
             setupPhotoInput();
             setupFreeFormPhotoInput();
+            setupCameraAvailability();
             setupProjectDataSave();
         }
 
@@ -2476,13 +2715,22 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                     ${renderResponseControls(question)}
                     ${photoRequiredNow ? '<div class="photo-required-badge">📸 Photo Required</div>' : ''}
                     <div class="photo-section">
-                        <button class="add-photo-btn" onclick="openCamera('${question.id}')">
-                            <svg fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
-                                <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
-                            </svg>
-                            Add Photo${currentPhotos.length > 0 ? 's' : ''} (${currentPhotos.length})
-                        </button>
+                        <div class="photo-btn-row">
+                            <button class="add-photo-btn js-live-camera" onclick="openCameraLive('${question.id}')">
+                                <svg fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
+                                    <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
+                                </svg>
+                                Camera
+                            </button>
+                            <button class="add-photo-btn" onclick="openCamera('${question.id}')">
+                                <svg fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z"/>
+                                </svg>
+                                Library
+                            </button>
+                        </div>
+                        ${currentPhotos.length > 0 ? `<div style="color: #666; font-size: 12px; text-align: center; margin-top: 8px;">${currentPhotos.length} photo${currentPhotos.length === 1 ? '' : 's'} attached</div>` : ''}
                         <div class="photo-grid" id="photoGrid-${question.id}">
                             ${renderPhotoGrid(question.id)}
                         </div>
@@ -2598,11 +2846,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             document.getElementById('photoInput').click();
         }
 
+        // Live viewfinder for a checklist question. Both this and the picker
+        // path above end in addPhotosToQuestion(), so the two sources behave
+        // identically from here on.
+        async function openCameraLive(questionId) {
+            const files = await openLiveCamera();
+            if (files.length === 0) return;
+            currentQuestionForPhoto = questionId;
+            await addPhotosToQuestion(questionId, files);
+        }
+
         async function handlePhotoCapture(event) {
             const files = Array.from(event.target.files || []);
+            event.target.value = '';   // reset immediately, so re-picking the
+                                       // same file still fires a change event
             if (files.length === 0 || !currentQuestionForPhoto) return;
+            await addPhotosToQuestion(currentQuestionForPhoto, files);
+        }
 
-            const questionId = currentQuestionForPhoto;
+        async function addPhotosToQuestion(questionId, files) {
             let failed = 0;
 
             // Process one at a time: only a single full-size decode is resident
@@ -2627,22 +2889,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             if (failed > 0) {
                 showToast(`${failed} photo${failed === 1 ? '' : 's'} could not be added`);
             }
-            
+
             // Update photo grid
-            const photoGrid = document.getElementById(`photoGrid-${currentQuestionForPhoto}`);
-            photoGrid.innerHTML = renderPhotoGrid(currentQuestionForPhoto);
-            
+            const photoGrid = document.getElementById(`photoGrid-${questionId}`);
+            if (photoGrid) photoGrid.innerHTML = renderPhotoGrid(questionId);
+
             // Update the question card to reflect photo addition
-            const question = inspectionTemplate.questions.find(q => q.id === currentQuestionForPhoto);
+            const question = inspectionTemplate.questions.find(q => q.id === questionId);
             const questionNumber = inspectionTemplate.questions.indexOf(question) + 1;
             const card = createQuestionCard(question, questionNumber);
-            document.getElementById(`question-${currentQuestionForPhoto}`).replaceWith(card);
-            
+            document.getElementById(`question-${questionId}`).replaceWith(card);
+
             updateStats();
             hideLoading();
-
-            // Reset input
-            event.target.value = '';
         }
 
         function removePhoto(questionId, photoIndex, event) {
@@ -2736,6 +2995,164 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             });
         }
 
+        // ===== LIVE CAMERA =====
+        // An in-app viewfinder, so a run of photos can be taken without the OS
+        // picker round-trip on every shot. The file inputs stay as they are:
+        // getUserMedia needs a secure context and a granted permission, so the
+        // camera buttons are removed entirely when it cannot work (opened from
+        // disk over file://, no camera hardware) and the picker - which still
+        // offers "Take Photo" through the OS sheet - is left on its own.
+
+        let camStream = null;
+        let camFacing = 'environment';   // rear camera: what you point at a defect
+        let camShots = [];
+        let camResolve = null;
+
+        function hasLiveCamera() {
+            return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+        }
+
+        // Hide the camera buttons rather than leave a control that could only
+        // ever report an error. Done with a class on <body> and a CSS rule, not
+        // by removing nodes, because question cards are rebuilt on every answer
+        // and would keep resurrecting the button.
+        function setupCameraAvailability() {
+            if (!hasLiveCamera()) document.body.classList.add('no-live-camera');
+        }
+
+        async function startCamStream() {
+            stopCamStream();
+            camStream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: camFacing,
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 }
+                },
+                audio: false
+            });
+            const video = document.getElementById('cameraVideo');
+            video.srcObject = camStream;
+            // Autoplay can still be refused; the shutter guards on videoWidth.
+            await video.play().catch(() => {});
+        }
+
+        function stopCamStream() {
+            if (camStream) {
+                camStream.getTracks().forEach(t => t.stop());
+                camStream = null;
+            }
+            const video = document.getElementById('cameraVideo');
+            if (video) video.srcObject = null;
+        }
+
+        function updateCamCount() {
+            const count = document.getElementById('camCount');
+            const done = document.getElementById('camDone');
+            if (camShots.length > 0) {
+                count.textContent = `${camShots.length} photo${camShots.length === 1 ? '' : 's'}`;
+                count.style.display = 'block';
+            } else {
+                count.style.display = 'none';
+            }
+            done.disabled = camShots.length === 0;
+        }
+
+        /**
+         * Open the viewfinder; resolve with an array of JPEG Files once the
+         * user taps Done. Resolves with [] on cancel, denied permission or any
+         * camera failure, so every caller treats "no photos" the same way and
+         * a refusal is never an error path.
+         */
+        async function openLiveCamera() {
+            if (!hasLiveCamera()) {
+                showToast('Live camera not available here - use Library');
+                return [];
+            }
+
+            camShots = [];
+            updateCamCount();
+            const overlay = document.getElementById('cameraOverlay');
+            overlay.classList.add('active');
+
+            try {
+                await startCamStream();
+                // Device labels and a reliable count only come back once
+                // permission has been granted, so check after the stream.
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cams = devices.filter(d => d.kind === 'videoinput');
+                document.getElementById('camFlip').style.display =
+                    cams.length > 1 ? 'block' : 'none';
+            } catch (err) {
+                console.warn('Camera unavailable:', err);
+                overlay.classList.remove('active');
+                stopCamStream();
+                showToast(err && err.name === 'NotAllowedError'
+                    ? 'Camera permission denied - use Library instead'
+                    : 'Could not open the camera - use Library instead');
+                return [];
+            }
+
+            return new Promise((resolve) => { camResolve = resolve; });
+        }
+
+        function captureLiveFrame() {
+            const video = document.getElementById('cameraVideo');
+            if (!video.videoWidth) return;    // stream has not delivered a frame yet
+
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+
+            const shutter = document.getElementById('camShutter');
+            shutter.disabled = true;
+            canvas.toBlob((blob) => {
+                canvas.width = 0;             // release the canvas backing store
+                canvas.height = 0;
+                shutter.disabled = false;
+                if (!blob) {
+                    showToast('Capture failed');
+                    return;
+                }
+                // Wrapped as a named File so the rest of the pipeline cannot
+                // tell it apart from something off the picker.
+                camShots.push(new File(
+                    [blob],
+                    `capture-${camShots.length + 1}.jpg`,
+                    { type: 'image/jpeg' }
+                ));
+                updateCamCount();
+            }, 'image/jpeg', 0.92);           // re-encoded to PHOTO_QUALITY later
+        }
+
+        async function flipLiveCamera() {
+            const previous = camFacing;
+            camFacing = camFacing === 'environment' ? 'user' : 'environment';
+            try {
+                await startCamStream();
+            } catch (err) {
+                console.warn('Camera flip failed:', err);
+                camFacing = previous;
+                await startCamStream().catch(() => {});
+                showToast('Could not switch camera');
+            }
+        }
+
+        // keep === false discards the run; the shots are only ever handed back
+        // through the promise, never written straight to storage from here.
+        function closeLiveCamera(keep) {
+            stopCamStream();
+            document.getElementById('cameraOverlay').classList.remove('active');
+            const shots = keep ? camShots : [];
+            camShots = [];
+            updateCamCount();
+            if (camResolve) {
+                const resolve = camResolve;
+                camResolve = null;
+                resolve(shots);
+            }
+        }
+
         // ===== FREE-FORM PHOTO CAPTURE =====
 
         function setupFreeFormPhotoInput() {
@@ -2744,6 +3161,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
         function captureNewPhoto() {
             document.getElementById('freeFormPhotoInput').click();
+        }
+
+        // Shots from the viewfinder join the same queue the picker fills, so a
+        // run of photos is still stepped through the description form one by
+        // one rather than landing undescribed.
+        async function captureNewPhotoLive() {
+            const files = await openLiveCamera();
+            if (files.length === 0) return;
+            freeFormQueue = files;
+            freeFormBatchTotal = files.length;
+            await advanceFreeFormQueue();
         }
 
         // Pending files when several photos are picked from the library at once.
@@ -3281,34 +3709,65 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         }
         /* HEADER_MESH:END */
 
+        // Resolver for the delivery sheet, set only while it is open.
+        let deliveryResolve = null;
+
+        function resolveDelivery(choice) {
+            document.getElementById('deliveryChoice').classList.remove('active');
+            if (deliveryResolve) {
+                const resolve = deliveryResolve;
+                deliveryResolve = null;
+                resolve(choice);
+            }
+        }
+
+        function askDelivery(fileName) {
+            document.getElementById('deliveryFileName').textContent = fileName;
+            document.getElementById('deliveryChoice').classList.add('active');
+            return new Promise((resolve) => { deliveryResolve = resolve; });
+        }
+
         /**
          * Hand the finished PDF to the user.
          *
-         * On a phone the Web Share sheet puts the report straight into email
-         * / WhatsApp, which is the whole point on site; a plain download just
-         * buries it in the Downloads folder. Falls back to pdf.save() on
-         * desktop, where sharing files is not supported.
+         * Both routes are offered wherever both work: Share puts the report
+         * straight into email / WhatsApp from site, Download keeps a copy on
+         * the device. The PDF is generated once and reused either way.
+         *
+         * Where the platform cannot share files at all (most desktops) there is
+         * no choice to make, so it downloads without asking.
          *
          * Returns 'shared', 'saved', or 'cancelled'.
          */
         async function deliverPdf(pdf, fileName) {
-            try {
-                const blob = pdf.output('blob');
-                const file = new File([blob], fileName, { type: 'application/pdf' });
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    await navigator.share({ files: [file], title: fileName });
-                    return 'shared';
-                }
-            } catch (err) {
-                // AbortError means the user dismissed the sheet on purpose, so
-                // do NOT then force a download they did not ask for - they can
-                // press Export again. Any other error means sharing is not
-                // available here, so fall through and save.
-                if (err && err.name === 'AbortError') return 'cancelled';
-                console.warn('Share unavailable, saving instead:', err);
+            const blob = pdf.output('blob');
+            const file = new File([blob], fileName, { type: 'application/pdf' });
+            const canShareFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+
+            if (!canShareFile) {
+                pdf.save(fileName);
+                return 'saved';
             }
-            pdf.save(fileName);
-            return 'saved';
+
+            const choice = await askDelivery(fileName);
+            if (choice === 'cancel') return 'cancelled';
+            if (choice === 'download') {
+                pdf.save(fileName);
+                return 'saved';
+            }
+
+            try {
+                await navigator.share({ files: [file], title: fileName });
+                return 'shared';
+            } catch (err) {
+                // AbortError means the share sheet was dismissed on purpose, so
+                // do NOT then force a download they did not ask for - they can
+                // press Export again.
+                if (err && err.name === 'AbortError') return 'cancelled';
+                console.warn('Share failed, saving instead:', err);
+                pdf.save(fileName);
+                return 'saved';
+            }
         }
 
         // ===== EXPORT REPORT =====
@@ -3693,13 +4152,15 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                     dateStr = now.toISOString().slice(2, 10).replace(/-/g, ''); // YYMMDD
                 }
                 const fileName = `${projectNum}-Inspection Record-${dateStr}.pdf`;
-                const delivery = await deliverPdf(pdf, fileName);
-
+                // Down before delivery: deliverPdf may put the download/share
+                // chooser on screen and the spinner would sit over it.
                 hideLoading();
+
+                const delivery = await deliverPdf(pdf, fileName);
                 showToast({
                     shared: 'PDF report sent',
-                    saved: 'PDF report generated successfully',
-                    cancelled: 'PDF ready - export again to send it',
+                    saved: 'PDF report downloaded',
+                    cancelled: 'Export cancelled - press Export PDF to try again',
                 }[delivery]);
             } catch (error) {
                 console.error('Error generating PDF:', error);

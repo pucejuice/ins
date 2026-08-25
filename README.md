@@ -18,6 +18,16 @@ https://pucejuice.github.io/ins/?project=262208&address=42 Oak St&inspector=Dan&
 Checklist questions can be passed inline (`?q=...`) or as a JSON template
 (`?template=templates/slab.json`). See [URL-PARAMETERS-GUIDE.md](URL-PARAMETERS-GUIDE.md).
 
+**Photos** come from either an in-app live camera (a viewfinder that takes a run
+of shots without leaving the page) or the device's photo library. The camera
+needs a secure context, so its buttons are hidden automatically when the page is
+opened from disk over `file://` or no camera is available — the library route
+still offers "Take Photo" through the OS sheet.
+
+**The finished report** can be downloaded or shared. Where the platform supports
+sharing files, both are offered and the PDF is generated once either way; where
+it does not, it downloads without asking.
+
 ## Layout
 
 | Path | Role |
@@ -56,6 +66,7 @@ Script-style, not pytest — run each directly. They need `playwright`
 
 ```bash
 python tests/test_pwa.py              # manifest, service worker, offline reload
+python tests/test_camera_and_delivery.py   # live camera, fallbacks, download vs share
 python tests/test_inspection_app.py   # end-to-end inspection and PDF export
 python tests/test_pdf_size_sweep.py   # PDF size vs photo dimension/quality
 python tests/test_storage_stress.py   # IndexedDB behaviour under photo load
