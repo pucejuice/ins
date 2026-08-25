@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Superseded builds kept locally for comparison, not for publication
+*.html.bak_*
+inspection-app-templated*.html
+old-build.html
+
+# Test and build artifacts written into the repo root
+sweep-*.html
+_preview_header_*.svg
+export_test.pdf
+shot_*.jpg

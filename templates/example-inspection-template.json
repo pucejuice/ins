@@ -1,0 +1,58 @@
+{
+  "title": "Slab Inspection",
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Formwork level and square",
+      "type": "yes-no-na",
+      "options": ["Yes", "No", "N/A"],
+      "photoRequired": "conditional",
+      "photoRequiredFor": ["No"]
+    },
+    {
+      "id": "q2",
+      "text": "Reinforcement as per plans",
+      "type": "yes-no-na",
+      "options": ["Yes", "No", "N/A"],
+      "photoRequired": "conditional",
+      "photoRequiredFor": ["No"]
+    },
+    {
+      "id": "q3",
+      "text": "Starter bars correctly positioned",
+      "type": "yes-no-na",
+      "options": ["Yes", "No", "N/A"],
+      "photoRequired": "conditional",
+      "photoRequiredFor": ["No"]
+    },
+    {
+      "id": "q4",
+      "text": "Vapour barrier installed",
+      "type": "yes-no-na",
+      "options": ["Yes", "No", "N/A"],
+      "photoRequired": "conditional",
+      "photoRequiredFor": ["No"]
+    },
+    {
+      "id": "q5",
+      "text": "Coverage and chair spacing",
+      "type": "yes-no-na",
+      "options": ["Yes", "No", "N/A"],
+      "photoRequired": "conditional",
+      "photoRequiredFor": ["No"]
+    },
+    {
+      "id": "q6",
+      "text": "Overall slab preparation quality",
+      "type": "multi-select",
+      "options": [
+        "Formwork secure",
+        "No debris in pour area",
+        "Access arranged",
+        "Ready for concrete"
+      ],
+      "photoRequired": "always",
+      "photoRequiredFor": []
+    }
+  ]
+}

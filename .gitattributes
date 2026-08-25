@@ -1,0 +1,9 @@
+# The build scripts write index.html with newline="" (LF). Pin LF in the
+# working tree too, or a Windows clone gets CRLF and every rebuild churns
+# the whole 970 kB file.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.pdf  binary
+*.woff2 binary
