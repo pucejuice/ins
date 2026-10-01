@@ -3168,10 +3168,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         // one rather than landing undescribed.
         async function captureNewPhotoLive() {
             const files = await openLiveCamera();
-            if (files.length === 0) return;
-            freeFormQueue = files;
-            freeFormBatchTotal = files.length;
-            await advanceFreeFormQueue();
+            await enqueueFreeFormFiles(files);
         }
 
         // Pending files when several photos are picked from the library at once.
@@ -3182,12 +3179,62 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         async function handleFreeFormPhotoCapture(event) {
             const files = Array.from(event.target.files || []);
             event.target.value = ''; // reset input immediately
-            if (files.length === 0) return;
+            await enqueueFreeFormFiles(files);
+        }
 
-            freeFormQueue = files;
+        // True while photos exist only in memory: the new photo open in the
+        // description form, the rest of a batch waiting behind it, or shots
+        // taken in the open viewfinder. None of these are in IndexedDB until
+        // Save Item, so a reload or navigation would lose them.
+        function hasUnsavedPhotos() {
+            const formPhotoPending = !!currentPhotoBlob && editingItemIndex === null;
+            return formPhotoPending || freeFormQueue.length > 0 || camShots.length > 0;
+        }
+
+        // New photos taken or picked while a batch is being described go on the
+        // END of that batch; they never replace it. A fresh batch starts only
+        // when nothing is pending. While an existing item is being edited, the
+        // new photos wait in the queue and open once the edit is saved or
+        // cancelled.
+        async function enqueueFreeFormFiles(files) {
+            if (!files || files.length === 0) return;
+            const busy = hasUnsavedPhotos() || editingItemIndex !== null;
+            if (busy) {
+                // Only an edit is open (no batch running): start the count afresh
+                // rather than adding to a finished batch's total.
+                if (freeFormQueue.length === 0 && !(currentPhotoBlob && editingItemIndex === null)) {
+                    freeFormBatchTotal = 0;
+                }
+                freeFormQueue.push(...files);
+                freeFormBatchTotal += files.length;
+                updatePhotoQueueBanner();
+                const n = files.length;
+                const where = editingItemIndex !== null
+                    ? 'they will open after you save or cancel this edit'
+                    : `${freeFormQueue.length} waiting`;
+                showToast(`${n} photo${n === 1 ? '' : 's'} added to the end of the queue (${where})`);
+                return;
+            }
+            freeFormQueue = files.slice();
             freeFormBatchTotal = files.length;
             await advanceFreeFormQueue();
         }
+
+        // Count of photos that would be lost: the one in the form plus the queue
+        function unsavedPhotoCount() {
+            const formPhotoPending = !!currentPhotoBlob && editingItemIndex === null;
+            return (formPhotoPending ? 1 : 0) + freeFormQueue.length;
+        }
+
+        // Leave-page guard: the browser shows its own "leave site?" prompt
+        // (custom text is ignored by modern browsers) while any photo is
+        // held only in memory.
+        window.addEventListener('beforeunload', (event) => {
+            if (!hasUnsavedPhotos()) return;
+            event.preventDefault();
+            event.returnValue = '';   // required by Chrome / Edge / Firefox
+            return '';
+        });
 
         function updatePhotoQueueBanner() {
             const banner = document.getElementById('photoQueueBanner');
@@ -3299,6 +3346,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 renderFreeFormItems();
                 updateStats();
                 showToast('Item updated');
+
+                // Photos taken during the edit were queued behind it
+                if (freeFormQueue.length > 0) {
+                    await advanceFreeFormQueue();
+                }
             } else {
                 // Creating new item
                 if (!currentPhotoBlob) {
@@ -3362,6 +3414,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             const item = freeFormItems[index];
             if (!item) return;
 
+            // Editing reuses the description form, so it would hide (and then
+            // drop) a new photo still waiting to be described.
+            if (hasUnsavedPhotos()) {
+                showToast('Save or cancel the photo in the form first');
+                document.getElementById('photoFormSection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                return;
+            }
+
             editingItemIndex = index;
 
             // Show form with existing data
@@ -3380,9 +3440,21 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             showToast('Editing Item #' + item.number);
         }
 
-        function cancelPhotoCapture() {
-            editingItemIndex = null;
-            // Cancelling abandons the rest of a multi-photo batch as well
+        async function cancelPhotoCapture() {
+            if (editingItemIndex !== null) {
+                // Cancelling an edit discards only the edit; photos queued
+                // during it then open in turn.
+                editingItemIndex = null;
+                clearCaptureForm();
+                if (freeFormQueue.length > 0) await advanceFreeFormQueue();
+                return;
+            }
+            // Cancelling a new photo abandons the rest of its batch as well,
+            // so say how many photos that is before wiping them.
+            const n = unsavedPhotoCount();
+            if (n > 1 && !confirm(`Cancel will discard ${n} unsaved photos (this one and ${n - 1} waiting in the queue). Continue?`)) {
+                return;
+            }
             freeFormQueue = [];
             freeFormBatchTotal = 0;
             clearCaptureForm();
@@ -4188,6 +4260,12 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 localStorage.removeItem(storageKeys.photos);
                 localStorage.removeItem(storageKeys.notes);
                 localStorage.removeItem(storageKeys.freeFormItems);
+
+                // The confirm above covers photos still waiting in the queue too
+                freeFormQueue = [];
+                freeFormBatchTotal = 0;
+                editingItemIndex = null;
+                clearCaptureForm();
 
                 renderQuestions();
                 renderFreeFormItems();

@@ -8,7 +8,7 @@
  * Bump CACHE_VERSION whenever the app shell changes - old caches are deleted
  * on activate.
  */
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const SHELL_CACHE = `inspection-shell-${CACHE_VERSION}`;
 const TILE_CACHE = `inspection-tiles-${CACHE_VERSION}`;
 
