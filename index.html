@@ -2006,6 +2006,27 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             transform: scale(0.98);
         }
 
+        .basemap-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: -8px 0 16px;
+            font-size: 14px;
+            color: #4a5568;
+        }
+
+        .basemap-row select {
+            flex: 1;
+            max-width: 260px;
+            padding: 10px;
+            border: 1px solid #cbd5e0;
+            border-radius: 8px;
+            background: #fff;
+            font: inherit;
+            color: #1a202c;
+        }
+
         #map {
             height: 400px;
             border-radius: 12px;
@@ -2183,6 +2204,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         <!-- MAP SECTION -->
         <div class="content-section" style="border-top: 2px solid #e0e0e0;">
             <button class="show-map-btn" onclick="showMap()">📍 Show All Locations on Map</button>
+            <label class="basemap-row" for="basemapSelect">
+                <span>Map background</span>
+                <select id="basemapSelect" onchange="setBasemap(this.value)"></select>
+            </label>
             <div id="map" style="display: none;"></div>
         </div>
 
@@ -2611,6 +2636,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
             setupFreeFormPhotoInput();
             setupCameraAvailability();
             setupProjectDataSave();
+            setupBasemapPicker();
         }
 
         function loadData() {
@@ -3527,6 +3553,83 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         }
 
         // ===== MAP FUNCTIONALITY =====
+        // Free, key-less tile sources. Every one sends CORS headers, which the
+        // PDF export depends on: tiles are drawn onto a canvas, and a tile
+        // loaded without CORS would taint it and block toDataURL().
+        // sw.js caches these hosts - keep its TILE_HOSTS list in step.
+        const ESRI_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+        const BASEMAPS = {
+            streets: {
+                label: 'Street map (OpenStreetMap)',
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19,
+                layers: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png']
+            },
+            aerial: {
+                label: 'Aerial photo (Esri)',
+                attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+                maxZoom: 18,
+                layers: [ESRI_TILES + 'World_Imagery/MapServer/tile/{z}/{y}/{x}']
+            },
+            hybrid: {
+                label: 'Aerial + street names (Esri)',
+                attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+                maxZoom: 18,
+                layers: [ESRI_TILES + 'World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                         ESRI_TILES + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}']
+            },
+            topo: {
+                label: 'Topographic (OpenTopoMap)',
+                attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)',
+                maxZoom: 17,
+                subdomains: 'abc',
+                layers: ['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png']
+            }
+        };
+        const DEFAULT_BASEMAP = 'streets';
+        // Deliberately NOT under storagePrefix: this is a preference of the
+        // person/device, not part of one inspection, so "Clear All" leaves it.
+        const BASEMAP_KEY = 'inspection_basemap';
+        let baseLayers = []; // Leaflet tile layers currently on the map
+
+        function getBasemapId() {
+            try {
+                const saved = localStorage.getItem(BASEMAP_KEY);
+                if (saved && BASEMAPS[saved]) return saved;
+            } catch (e) { /* storage blocked - use the default */ }
+            return DEFAULT_BASEMAP;
+        }
+
+        function setBasemap(id) {
+            if (!BASEMAPS[id]) return;
+            try { localStorage.setItem(BASEMAP_KEY, id); } catch (e) { /* not fatal */ }
+            applyBasemap();
+        }
+
+        function setupBasemapPicker() {
+            const select = document.getElementById('basemapSelect');
+            if (!select) return;
+            select.innerHTML = Object.keys(BASEMAPS)
+                .map(id => `<option value="${id}">${BASEMAPS[id].label}</option>`).join('');
+            select.value = getBasemapId();
+        }
+
+        // Swap the on-screen map's tile layers to the saved basemap.
+        function applyBasemap() {
+            if (!map) return;
+            baseLayers.forEach(layer => map.removeLayer(layer));
+            const basemap = BASEMAPS[getBasemapId()];
+            baseLayers = basemap.layers.map((url, i) => L.tileLayer(url, {
+                attribution: i === 0 ? basemap.attribution : '',
+                subdomains: basemap.subdomains || 'abc',
+                maxNativeZoom: basemap.maxZoom,
+                maxZoom: 20,
+                // Same request mode as the export's tile loads, so the service
+                // worker's cached copy is usable by both.
+                crossOrigin: 'anonymous'
+            }).addTo(map));
+        }
+
         function showMap() {
             const mapDiv = document.getElementById('map');
             
@@ -3535,9 +3638,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 
                 if (!map) {
                     map = L.map('map').setView([0, 0], 2);
-                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        attribution: '© OpenStreetMap contributors'
-                    }).addTo(map);
+                    applyBasemap();
                 }
 
                 // Clear existing markers
@@ -3578,6 +3679,233 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 mapDiv.style.display = 'none';
                 document.querySelector('.show-map-btn').textContent = '📍 Show All Locations on Map';
             }
+        }
+
+        // ----- Map image for the PDF -----
+        // Drawn straight onto a canvas from tiles (Web Mercator), independent of
+        // the on-screen Leaflet map. Screenshotting the Leaflet DOM with
+        // html2canvas came out with a blank background whenever the service
+        // worker was active, and depended on a fixed wait for tiles to arrive.
+
+        function mercatorPixel(lat, lng, zoom) {
+            const size = 256 * Math.pow(2, zoom);
+            const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
+            const sin = Math.sin(clamped * Math.PI / 180);
+            return {
+                x: (lng + 180) / 360 * size,
+                y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size
+            };
+        }
+
+        function loadTileImage(url, timeoutMs) {
+            return new Promise(resolve => {
+                const img = new Image();
+                let settled = false;
+                const finish = result => {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve(result);
+                };
+                const timer = setTimeout(() => finish(null), timeoutMs);
+                img.crossOrigin = 'anonymous';
+                img.onload = () => finish(img);
+                img.onerror = () => finish(null);
+                img.src = url;
+            });
+        }
+
+        // Fetch and draw one basemap. Returns how many of its base-layer tiles
+        // arrived (0 = offline or the provider is down).
+        async function drawBasemapTiles(ctx, basemap, view) {
+            const { zoom, scale, originX, originY, width, height } = view;
+            const tilesAcross = Math.pow(2, zoom);
+            const subdomains = basemap.subdomains || 'abc';
+            const x0 = Math.floor(originX / 256), x1 = Math.floor((originX + width / scale) / 256);
+            const y0 = Math.floor(originY / 256), y1 = Math.floor((originY + height / scale) / 256);
+
+            const jobs = [];
+            basemap.layers.forEach((template, layerIndex) => {
+                for (let ty = y0; ty <= y1; ty++) {
+                    if (ty < 0 || ty >= tilesAcross) continue;
+                    for (let tx = x0; tx <= x1; tx++) {
+                        const wrappedX = ((tx % tilesAcross) + tilesAcross) % tilesAcross;
+                        const url = template
+                            .replace('{s}', subdomains[(wrappedX + ty) % subdomains.length])
+                            .replace('{z}', zoom).replace('{x}', wrappedX).replace('{y}', ty);
+                        jobs.push(loadTileImage(url, 12000).then(img => ({ img, tx, ty, layerIndex })));
+                    }
+                }
+            });
+
+            const tiles = await Promise.all(jobs);
+            let baseLoaded = 0;
+            // Layer order matters (labels over imagery); arrival order does not.
+            tiles.sort((a, b) => a.layerIndex - b.layerIndex);
+            for (const { img, tx, ty, layerIndex } of tiles) {
+                if (!img) continue;
+                if (layerIndex === 0) baseLoaded++;
+                // Round both edges so neighbouring tiles share a pixel boundary
+                // (no hairline seams when scale is not 1).
+                const left = Math.round((tx * 256 - originX) * scale);
+                const top = Math.round((ty * 256 - originY) * scale);
+                const right = Math.round(((tx + 1) * 256 - originX) * scale);
+                const bottom = Math.round(((ty + 1) * 256 - originY) * scale);
+                ctx.drawImage(img, left, top, right - left, bottom - top);
+            }
+            return baseLoaded;
+        }
+
+        function drawMapPin(ctx, x, y, label, rgb) {
+            const r = 22, lift = 34; // head radius; head centre above the tip
+            ctx.save();
+            ctx.beginPath();
+            const spread = Math.acos(r / lift);
+            ctx.moveTo(x, y);
+            ctx.arc(x, y - lift, r, Math.PI / 2 - spread, Math.PI / 2 + spread, true);
+            ctx.closePath();
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.font = `bold ${String(label).length > 2 ? 17 : 22}px Ubuntu, Arial, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(label), x, y - lift + 1);
+            ctx.restore();
+        }
+
+        function drawMapFurniture(ctx, view, attribution) {
+            const { width, height } = view;
+            ctx.save();
+            ctx.font = '18px Ubuntu, Arial, sans-serif';
+            ctx.textBaseline = 'middle';
+
+            // Attribution - a licence condition of every tile source.
+            if (attribution) {
+                const w = ctx.measureText(attribution).width + 16;
+                ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                ctx.fillRect(width - w, height - 30, w, 30);
+                ctx.fillStyle = '#333';
+                ctx.textAlign = 'right';
+                ctx.fillText(attribution, width - 8, height - 14);
+            }
+
+            // Scale bar: the largest 1/2/5 x 10^n metres that fits ~1/5 width.
+            const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000,
+                          20000, 50000, 100000, 200000, 500000, 1000000];
+            const metres = nice.filter(m => m / view.metresPerPixel <= width / 5).pop();
+            if (metres) {
+                const barPx = metres / view.metresPerPixel;
+                const text = metres >= 1000 ? `${metres / 1000} km` : `${metres} m`;
+                const boxW = Math.max(barPx, ctx.measureText(text).width) + 20;
+                ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                ctx.fillRect(10, height - 56, boxW, 46);
+                ctx.fillStyle = '#333';
+                ctx.textAlign = 'left';
+                ctx.fillText(text, 20, height - 40);
+                ctx.fillRect(20, height - 24, barPx, 4);
+                ctx.fillRect(20, height - 28, 2, 8);
+                ctx.fillRect(20 + barPx - 2, height - 28, 2, 8);
+            }
+            ctx.restore();
+        }
+
+        /**
+         * Render the located items over the saved basemap as a JPEG.
+         *
+         * points: [{ lat, lng, label, rgb }]
+         * Returns { dataUrl, width, height, basemapId, tilesLoaded }.
+         * basemapId is the background actually drawn: the saved choice, else
+         * 'streets' if that provider returned nothing, else null (offline -
+         * pins on a plain background so the page is still useful).
+         */
+        async function renderMapImage(points, options = {}) {
+            const width = options.width || 1200;
+            const height = options.height || 900;
+            const pad = 90; // keeps pins and their heads clear of the edge
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+
+            const lats = points.map(p => p.lat), lngs = points.map(p => p.lng);
+            const south = Math.min(...lats), north = Math.max(...lats);
+            const west = Math.min(...lngs), east = Math.max(...lngs);
+
+            const draw = async (basemapId) => {
+                const basemap = basemapId ? BASEMAPS[basemapId] : null;
+                const maxZoom = basemap ? basemap.maxZoom : 19;
+
+                // Deepest zoom at which every point fits inside the padding.
+                let fitZoom = 0;
+                for (let z = 22; z >= 0; z--) {
+                    const nw = mercatorPixel(north, west, z), se = mercatorPixel(south, east, z);
+                    if (se.x - nw.x <= width - 2 * pad && se.y - nw.y <= height - 2 * pad) {
+                        fitZoom = z;
+                        break;
+                    }
+                }
+                // Past the provider's deepest tiles (points a few metres apart),
+                // enlarge its tiles up to 2x rather than leave the pins in a
+                // heap in the middle of the page.
+                const zoom = Math.min(fitZoom, maxZoom);
+                const scale = Math.min(2, Math.pow(2, fitZoom - zoom));
+
+                const nw = mercatorPixel(north, west, zoom), se = mercatorPixel(south, east, zoom);
+                const centreLat = (north + south) / 2;
+                const view = {
+                    zoom, scale, width, height,
+                    originX: (nw.x + se.x) / 2 - width / (2 * scale),
+                    originY: (nw.y + se.y) / 2 - height / (2 * scale),
+                    metresPerPixel: 156543.03392 * Math.cos(centreLat * Math.PI / 180)
+                                    / Math.pow(2, zoom) / scale
+                };
+
+                ctx.fillStyle = '#e8ebee';
+                ctx.fillRect(0, 0, width, height);
+                let tilesLoaded = 0;
+                if (basemap) {
+                    tilesLoaded = await drawBasemapTiles(ctx, basemap, view);
+                } else {
+                    ctx.fillStyle = '#5a6470';
+                    ctx.font = '20px Ubuntu, Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('Map background unavailable (no connection) - locations shown to scale',
+                                 width / 2, 36);
+                }
+
+                points.forEach(p => {
+                    const px = mercatorPixel(p.lat, p.lng, zoom);
+                    drawMapPin(ctx, (px.x - view.originX) * scale, (px.y - view.originY) * scale,
+                               p.label, p.rgb || [74, 85, 104]);
+                });
+                drawMapFurniture(ctx, view, basemap ? basemap.attribution : '');
+                return tilesLoaded;
+            };
+
+            const wanted = getBasemapId();
+            const attempts = wanted === DEFAULT_BASEMAP ? [wanted, null] : [wanted, DEFAULT_BASEMAP, null];
+            for (const basemapId of attempts) {
+                try {
+                    const tilesLoaded = await draw(basemapId);
+                    if (basemapId && tilesLoaded === 0) continue; // nothing arrived
+                    return {
+                        dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+                        width, height, basemapId, tilesLoaded
+                    };
+                } catch (e) {
+                    // e.g. a tainted canvas if a provider ever drops its CORS headers
+                    console.warn('Map render failed for basemap', basemapId, e);
+                }
+            }
+            throw new Error('Map image could not be rendered');
         }
 
         // ===== STATISTICS =====
@@ -4152,52 +4480,35 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
                 const hasLocations = freeFormItems.some(item => item.location);
                 if (hasLocations) {
                     showLoading('Rendering map...');
-                    
-                    const mapDiv = document.getElementById('map');
-                    mapDiv.style.display = 'block';
-                    mapDiv.style.width = '800px';
-                    mapDiv.style.height = '600px';
 
-                    if (!map) {
-                        map = L.map('map').setView([0, 0], 2);
-                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                            attribution: '© OpenStreetMap contributors'
-                        }).addTo(map);
+                    try {
+                        const points = freeFormItems.filter(item => item.location).map(item => ({
+                            lat: item.location.lat,
+                            lng: item.location.lng,
+                            label: item.number,
+                            rgb: categoryColors[item.category]
+                        }));
+                        const mapImage = await renderMapImage(points);
+                        const mapHeight = contentWidth * mapImage.height / mapImage.width;
+
+                        pdf.addPage();
+                        pdf.setFontSize(16);
+                        pdf.setTextColor(0, 0, 0);
+                        pdf.text('Photo Locations Map', pageWidth / 2, 20, { align: 'center' });
+                        pdf.addImage(mapImage.dataUrl, 'JPEG', margin, 30, contentWidth, mapHeight);
+
+                        pdf.setFontSize(9);
+                        pdf.setTextColor(100, 100, 100);
+                        const caption = mapImage.basemapId
+                            ? 'Pin numbers match the item numbers in this report.'
+                            : 'Pin numbers match the item numbers in this report. ' +
+                              'No connection when exported, so the map background is missing.';
+                        pdf.text(caption, margin, 30 + mapHeight + 6);
+                        pdf.setTextColor(0, 0, 0);
+                    } catch (e) {
+                        // A missing map must never cost the inspector the report.
+                        console.error('Map page skipped:', e);
                     }
-
-                    markers.forEach(marker => map.removeLayer(marker));
-                    markers = [];
-                    const bounds = [];
-                    
-                    freeFormItems.forEach(item => {
-                        if (item.location) {
-                            const marker = L.marker([item.location.lat, item.location.lng])
-                                .addTo(map)
-                                .bindPopup(`Item #${item.number}`);
-                            markers.push(marker);
-                            bounds.push([item.location.lat, item.location.lng]);
-                        }
-                    });
-                    
-                    map.invalidateSize();
-                    if (bounds.length > 0) {
-                        map.fitBounds(bounds, { padding: [50, 50] });
-                    }
-
-                    await new Promise(r => setTimeout(r, 1500));
-
-                    const canvas = await html2canvas(mapDiv, { useCORS: true, logging: false });
-                    const mapImageData = canvas.toDataURL('image/jpeg', 0.7);
-                    
-                    pdf.addPage();
-                    pdf.setFontSize(16);
-                    pdf.setTextColor(0, 0, 0);
-                    pdf.text('Photo Locations Map', pageWidth / 2, 20, { align: 'center' });
-                    pdf.addImage(mapImageData, 'JPEG', margin, 30, contentWidth, contentWidth * 0.75);
-
-                    mapDiv.style.display = 'none';
-                    mapDiv.style.width = 'auto';
-                    mapDiv.style.height = '400px';
                 }
 
                 // Footer

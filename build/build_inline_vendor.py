@@ -21,8 +21,9 @@ Re-fetching ``vendor/`` (only needed on a version bump)::
     # Ubuntu latin subset, weights 400/500/700 -> ubuntu-{400,500,700}.woff2
     # from https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700
 
-NOTE: map *tiles* still come from openstreetmap.org at run time — they cannot
-be bundled.  Offline the map pane renders empty; every other feature works.
+NOTE: map *tiles* still come from the selected basemap's server at run time —
+they cannot be bundled.  Offline the map pane renders empty unless the service
+worker has the tiles cached; every other feature works.
 
 Usage::
 

@@ -8,13 +8,16 @@
  * Bump CACHE_VERSION whenever the app shell changes - old caches are deleted
  * on activate.
  */
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const SHELL_CACHE = `inspection-shell-${CACHE_VERSION}`;
 const TILE_CACHE = `inspection-tiles-${CACHE_VERSION}`;
 
 // Cap the opportunistic tile cache so a few map pans can't grow without
 // bound on a phone. Oldest entries are evicted first.
-const TILE_LIMIT = 400;
+const TILE_LIMIT = 600;
+
+// Hosts of the basemaps offered in index.html (BASEMAPS) - keep in step.
+const TILE_HOSTS = /(^|\.)tile\.openstreetmap\.org$|^server\.arcgisonline\.com$|(^|\.)tile\.opentopomap\.org$/;
 
 const SHELL = [
   './',
@@ -64,13 +67,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Map tiles: opportunistic cache-first. Tiles viewed while on wifi stay
-  // available on site. Cross-origin, so responses are opaque - that is fine
-  // for <img>, and failures fall through to the network as normal.
-  if (/tile\.openstreetmap\.org$/.test(url.hostname)) {
+  // available on site. The app requests tiles with CORS (crossOrigin) so the
+  // PDF export can draw them onto a canvas. An opaque (no-cors) copy must
+  // never answer a CORS request - the browser rejects it and the tile comes
+  // out blank - so such a hit is skipped and replaced from the network.
+  if (TILE_HOSTS.test(url.hostname)) {
     event.respondWith((async () => {
       const cache = await caches.open(TILE_CACHE);
       const hit = await cache.match(req);
-      if (hit) return hit;
+      if (hit && !(req.mode === 'cors' && hit.type === 'opaque')) return hit;
       try {
         const res = await fetch(req);
         cache.put(req, res.clone()).then(() => trimCache(TILE_CACHE, TILE_LIMIT));

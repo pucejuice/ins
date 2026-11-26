@@ -17,8 +17,13 @@ Licences: Leaflet BSD-2-Clause, jsPDF MIT, html2canvas MIT, Ubuntu font UFL 1.0
 
 ## Still needs network at run time
 
-**Map tiles** (`https://{s}.tile.openstreetmap.org/...`) are fetched live and
-cannot be bundled. With no signal the map pane renders empty and the map image
-in the exported PDF is blank; photos, checklist, notes, GPS coordinates and the
-PDF itself all work offline. Caching tiles for a known site bounding box before
-leaving the office is the only way to fix that.
+**Map tiles** (OpenStreetMap, Esri World Imagery or OpenTopoMap, per the
+basemap setting) are fetched live and cannot be bundled. With no signal and
+nothing cached the map pane renders empty and the PDF map page shows the pins
+to scale on a plain background; photos, checklist, notes, GPS coordinates and
+the PDF itself all work offline. Tiles seen while online are kept by the
+service worker, so opening the map for the site before leaving the office makes
+it available on site.
+
+`html2canvas` is no longer used by the app (the PDF map is drawn directly from
+tiles); it is still inlined and can be dropped from the build.
